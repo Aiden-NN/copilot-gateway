@@ -1,0 +1,52 @@
+#!/bin/zsh
+set -eu
+umask 077
+gateway_dir="${0:A:h}"
+state_dir="$gateway_dir/.state"
+gateway_url="http://127.0.0.1:4141"
+raw_json=0
+[[ "${1:-}" == "--json" ]] && raw_json=1
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  print "Usage: checkCopilotUsage [--json]"
+  exit 0
+fi
+[[ -s "$state_dir/gateway-key" ]] || { print -u2 "Missing gateway key at $state_dir/gateway-key."; exit 1; }
+gateway_key="$(<"$state_dir/gateway-key")"
+response="$(printf 'header = "Authorization: Bearer %s"\n' "$gateway_key" | curl --config - --silent --show-error --fail --max-time 10 "$gateway_url/usage")" || {
+  print -u2 "Could not read $gateway_url/usage. Start the gateway with startCopilotGateway and retry."
+  exit 1
+}
+if (( raw_json )); then
+  print -r -- "$response"
+  exit 0
+fi
+print -r -- "$response" | python3 -c '
+import json, sys
+from datetime import datetime, timezone
+d = json.load(sys.stdin)
+print("Account : %s (%s plan)" % (d.get("login", "?"), d.get("copilot_plan", "?")))
+reset = d.get("quota_reset_date_utc") or d.get("quota_reset_date")
+if reset:
+    when = datetime.fromisoformat(reset.replace("Z", "+00:00"))
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    days = (when - datetime.now(timezone.utc)).days
+    print("Resets  : %s (in %d days)" % (when.strftime("%Y-%m-%d"), max(days, 0)))
+print()
+for name, q in (d.get("quota_snapshots") or {}).items():
+    label = name.replace("_", " ").title()
+    if q.get("unlimited"):
+        print("%-22s unlimited" % label)
+        continue
+    entitlement = q.get("entitlement") or 0
+    remaining = q.get("remaining") if q.get("remaining") is not None else q.get("quota_remaining", 0)
+    used = q.get("credits_used")
+    if used is None:
+        used = entitlement - remaining
+    width = 30
+    filled = round(width * (100 - q.get("percent_remaining", 0)) / 100)
+    bar = "#" * filled + "-" * (width - filled)
+    print("%-22s [%s]" % (label, bar))
+    print("  used %s / %s   remaining %s (%.1f%%)" % (format(round(used), ","), format(round(entitlement), ","), format(round(remaining), ","), q.get("percent_remaining", 0)))
+    print("  overage %s" % ("allowed" if q.get("overage_permitted") else "not allowed"))
+'

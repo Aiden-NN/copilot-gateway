@@ -1,0 +1,67 @@
+#!/bin/zsh
+set -eu
+umask 077
+local gateway_dir="${0:A:h}"
+local state_dir="$gateway_dir/.state"
+local gateway_main="$gateway_dir/node_modules/@jeffreycao/copilot-api/dist/main.js"
+mkdir -p "$state_dir"
+if ! mkdir "$state_dir/control.lock" 2>/dev/null; then
+  print -u2 "Another gateway command is running. If it was interrupted, remove $state_dir/control.lock and retry."
+  exit 1
+fi
+trap 'rmdir "$state_dir/control.lock"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+local gateway_key="$(<"$state_dir/gateway-key")"
+[[ "$gateway_key" =~ ^[0-9a-f]{64}$ ]] || { print -u2 "Invalid gateway key file."; exit 1; }
+local gateway_pid=""
+if [[ -f "$state_dir/server.pid" ]]; then
+  gateway_pid="$(<"$state_dir/server.pid")"
+  if [[ "$gateway_pid" == <-> && "$gateway_pid" -gt 1 ]] && kill -0 "$gateway_pid" 2>/dev/null && [[ "$(ps -p "$gateway_pid" -o command=)" == *"$gateway_main --api-home=$state_dir start --host 127.0.0.1 --port 4141"* ]]; then
+    if printf 'header = "Authorization: Bearer %s"\n' "$gateway_key" | curl --config - --fail --silent --show-error --max-time 3 http://127.0.0.1:4141/v1/models -o "$state_dir/models.json"; then
+      node "$gateway_dir/setup-profile.mjs"
+      print "Copilot gateway is already running (PID $gateway_pid)."
+      exit 0
+    fi
+    print -u2 "The managed gateway is running but is not responding. Run stopCopilotGateway, then retry."
+    exit 1
+  fi
+  rm -f "$state_dir/server.pid"
+fi
+if lsof -nP -iTCP:4141 -sTCP:LISTEN >/dev/null 2>&1; then
+  print -u2 "Port 4141 is already in use. No process was stopped."
+  exit 1
+fi
+if [[ ! -s "$state_dir/github_token" ]]; then
+  node --import "$gateway_dir/gateway-network.mjs" "$gateway_main" "--api-home=$state_dir" auth login --provider copilot
+fi
+gateway_pid="$(python3 - "$gateway_main" "$state_dir" <<'PYTHON'
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+main, state = sys.argv[1:]
+with (Path(state) / 'server.log').open('w') as log:
+    preload = str(Path(state).parent / 'gateway-network.mjs')
+    process = subprocess.Popen([shutil.which('node'), '--import', preload, main, '--api-home=' + state, 'start', '--host', '127.0.0.1', '--port', '4141'], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+print(process.pid)
+PYTHON
+)"
+print -r -- "$gateway_pid" > "$state_dir/server.pid"
+for attempt in {1..30}; do
+  if ! kill -0 "$gateway_pid" 2>/dev/null; then
+    rm -f "$state_dir/server.pid"
+    print -u2 "Gateway startup failed. Read $state_dir/server.log."
+    exit 1
+  fi
+  if printf 'header = "Authorization: Bearer %s"\n' "$gateway_key" | curl --config - --fail --silent --max-time 2 http://127.0.0.1:4141/v1/models -o "$state_dir/models.json"; then
+    node "$gateway_dir/setup-profile.mjs"
+    print "Copilot gateway started at http://127.0.0.1:4141 (PID $gateway_pid)."
+    print "Log: $state_dir/server.log"
+    exit 0
+  fi
+  sleep 1
+done
+kill -TERM "$gateway_pid" 2>/dev/null || true
+print -u2 "Gateway did not become ready. Read $state_dir/server.log, then run stopCopilotGateway before retrying."
+exit 1

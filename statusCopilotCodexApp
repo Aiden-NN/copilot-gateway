@@ -1,0 +1,4 @@
+#!/bin/zsh
+set -eu
+python3 "${0:A:h}/desktop-route.py" status
+node "${0:A:h}/claude-route.mjs" status

@@ -1,0 +1,8 @@
+{
+  "name": "personal-copilot-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@jeffreycao/copilot-api": "2.6.24"
+  }
+}

@@ -1,0 +1,17 @@
+#!/bin/zsh
+set -eu
+local gateway_dir="${0:A:h}"
+local restart_app=false
+for arg in "$@"; do
+  case "$arg" in
+    --restart) restart_app=true ;;
+    *) print -u2 "Usage: useCopilotGateway [--restart]"; exit 2 ;;
+  esac
+done
+"$gateway_dir/startCopilotGateway"
+python3 "$gateway_dir/desktop-route.py" copilot
+node "$gateway_dir/claude-model-picker.mjs"
+node "$gateway_dir/claude-route.mjs" copilot
+if $restart_app; then
+  "$gateway_dir/restartCodexApp"
+fi

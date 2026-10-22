@@ -1,0 +1,54 @@
+#!/bin/zsh
+set -eu
+umask 077
+local gateway_dir="${0:A:h}"
+local state_dir="$gateway_dir/.state"
+local gateway_main="$gateway_dir/node_modules/@jeffreycao/copilot-api/dist/main.js"
+mkdir -p "$state_dir"
+if ! mkdir "$state_dir/control.lock" 2>/dev/null; then
+  print -u2 "Another gateway command is running. If it was interrupted, remove $state_dir/control.lock and retry."
+  exit 1
+fi
+trap 'rmdir "$state_dir/control.lock"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+local result=0
+python3 "$gateway_dir/desktop-route.py" native || result=1
+node "$gateway_dir/claude-route.mjs" native || result=1
+local -a gateway_pids=()
+local gateway_pid gateway_command
+for gateway_pid in ${(f)"$(pgrep -f "$gateway_main" || true)"}; do
+  gateway_command="$(ps -p "$gateway_pid" -o command=)" || continue
+  if [[ "$gateway_pid" == <-> && "$gateway_pid" -gt 1 && "$gateway_command" == *"$gateway_main --api-home=$state_dir start "* ]]; then
+    gateway_pids+=("$gateway_pid")
+  fi
+done
+local stopped=true
+for gateway_pid in "${gateway_pids[@]}"; do
+  kill -TERM "$gateway_pid" 2>/dev/null || true
+  for attempt in {1..50}; do
+    if ! kill -0 "$gateway_pid" 2>/dev/null || [[ "$(ps -p "$gateway_pid" -o stat=)" == Z* ]]; then
+      break
+    fi
+    sleep 0.2
+  done
+  if kill -0 "$gateway_pid" 2>/dev/null && [[ "$(ps -p "$gateway_pid" -o stat=)" != Z* ]]; then
+    print -u2 "Gateway PID $gateway_pid has not exited. Its PID file was retained."
+    stopped=false
+    result=1
+  fi
+done
+if $stopped; then
+  rm -f "$state_dir/server.pid"
+  print "Copilot gateway stopped."
+fi
+if lsof -nP -iTCP:4141 -sTCP:LISTEN >/dev/null 2>&1; then
+  print -u2 "Port 4141 still has a listener. No unrelated process was stopped."
+  result=1
+fi
+if [[ "$result" -eq 0 ]]; then
+  print "Native routing restored. Fully quit and reopen Codex, start a NEW chat, and restart Claude sessions or reload IDE windows."
+else
+  print -u2 "Shutdown or native routing restoration was incomplete. Resolve the errors above before using personal accounts."
+fi
+exit "$result"

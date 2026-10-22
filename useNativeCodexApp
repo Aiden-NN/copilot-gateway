@@ -1,0 +1,15 @@
+#!/bin/zsh
+set -eu
+local gateway_dir="${0:A:h}"
+local restart_app=false
+for arg in "$@"; do
+  case "$arg" in
+    --restart) restart_app=true ;;
+    *) print -u2 "Usage: useNativeCodexApp [--restart]"; exit 2 ;;
+  esac
+done
+python3 "$gateway_dir/desktop-route.py" native
+node "$gateway_dir/claude-route.mjs" native
+if $restart_app; then
+  "$gateway_dir/restartCodexApp"
+fi
