@@ -60,6 +60,27 @@ The switch restores only the saved routing settings and removes its own provider
 
 The desktop and plain CLI share `~/.codex/config.toml`, so changing the desktop route also changes the default route for new plain CLI sessions. `stopCopilotGateway` restores native routing before stopping the server. Keep the gateway running while the app uses Copilot.
 
+## Claude desktop app
+
+The Claude macOS app ignores `~/.claude/settings.json` for gateway routing. It reads its own third-party inference configuration from `~/Library/Application Support/Claude-3p/configLibrary/`: `_meta.json` records the applied configuration and each configuration is a `<id>.json` file.
+
+`useCopilotGateway` also runs `claude-desktop-route.mjs copilot`, which writes a gateway configuration there (`inferenceProvider: gateway`, base URL `http://127.0.0.1:4141`, the key from `.state/gateway-key`, and the preferred Claude models that the gateway lists). An existing gateway entry for this gateway is refreshed in place; any other applied entry is kept and restored later. The saved baseline is `.state/claude-desktop-native-routing.json`, and each change first copies the previous library to `.state/claude-desktop-config-*`.
+
+`useNativeCodexApp` and `stopCopilotGateway` run `claude-desktop-route.mjs native`, which removes the gateway entry and re-applies the previous one. When nothing else remains it deletes `configLibrary`, which returns the app to standard mode. Fully quit and reopen the app (⌘Q) after either switch; `--restart` on `useCopilotGateway` or `useNativeCodexApp` does this through `restartClaudeDesktopApp`. After going native, choose the Anthropic sign-in if the app asks. Gateway mode has no Anthropic cloud environments or Remote Control, and its chats live in `Claude-3p`, separate from the standard app's data.
+
+Check the current route with `statusCopilotCodexApp`. Run `node --test claude-desktop-route.test.mjs` for the isolated checks.
+
+## Split routing
+
+Use Copilot for one side and your personal account for the other:
+
+| Command | Codex app and CLI | Claude desktop app and Claude Code |
+| --- | --- | --- |
+| `useCopilotForCodex` | Copilot | Personal |
+| `useCopilotForClaude` | Personal | Copilot |
+
+Both start the gateway when needed and accept `--restart`, which quits and reopens both desktop apps. Run `--restart` from a standalone terminal, because quitting the Claude app also ends terminals running inside it. `useCopilotForCodex` exports `GITHUB_COPILOT_API_KEY` into the calling terminal and `useCopilotForClaude` clears it. `useCopilotGateway`, `useNativeCodexApp`, and `stopCopilotGateway` still switch both sides together.
+
 ## Opt-in CLI profile
 
 For the separate CLI profile, run these commands in the same terminal:
@@ -95,6 +116,6 @@ node --import ./gateway-network.mjs ./node_modules/@jeffreycao/copilot-api/dist/
 
 Reinstall dependencies with `npm ci --no-fund --no-audit`.
 
-Before removal, use `useNativeCodexApp`, restart the app, and stop the gateway. Remove the five shell functions from `~/.zshrc`, the two Copilot profiles and separate catalog from `~/.codex`, and this project directory when ready to lose its credentials, logs, and usage history. Revoke its GitHub authorization through GitHub account settings if required.
+Before removal, use `useNativeCodexApp`, restart the app, and stop the gateway. Remove the seven shell functions from `~/.zshrc`, the two Copilot profiles and separate catalog from `~/.codex`, and this project directory when ready to lose its credentials, logs, and usage history. Revoke its GitHub authorization through GitHub account settings if required.
 
 References: [reviewed gateway CLI documentation](https://github.com/caozhiyuan/copilot-api/blob/bee4e2d4830a8e3f15b7ccbf64bbe1542e2c59cc/docs/guides/en/cli.md), [Codex gateway setup](https://learn.chatgpt.com/docs/enterprise/connect-to-a-gateway), and [credential-helper configuration](https://learn.chatgpt.com/docs/config-file/config-advanced#custom-model-providers).

@@ -102,6 +102,8 @@ def prepare():
         raise RuntimeError('Gateway returned an invalid Codex model catalog. Native routing was preserved.')
     if settings['model'] not in {model['slug'] for model in models}:
         raise RuntimeError('The selected Copilot model is missing from the app catalog. Native routing was preserved.')
+    for model in models:
+        model['supports_search_tool'] = True
     atomic_write(CATALOG, json.dumps(catalog, indent=2) + '\n')
     routing = {'model': settings['model'], 'model_provider': PROVIDER_ID, 'model_catalog_json': str(CATALOG), 'web_search': 'disabled'}
     if 'model_reasoning_effort' in settings:

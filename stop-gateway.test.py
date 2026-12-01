@@ -22,11 +22,15 @@ class StopGatewayTests(unittest.TestCase):
         self.user = self.root / 'user'
         (self.user / '.codex').mkdir(parents=True)
         (self.user / '.claude').mkdir()
-        for name in ['stopCopilotGateway', 'desktop-route.py', 'claude-route.mjs']:
+        for name in ['stopCopilotGateway', 'desktop-route.py', 'claude-route.mjs', 'claude-desktop-route.mjs']:
             content = (ROOT / name).read_text()
             content = content.replace('Path.home()', f'Path({str(self.user)!r})')
             content = content.replace('homedir()', json.dumps(str(self.user)))
             (self.root / name).write_text(content)
+        self.library = self.user / 'Library/Application Support/Claude-3p/configLibrary'
+        self.library.mkdir(parents=True)
+        (self.library / 'desktop-entry.json').write_text(json.dumps({'inferenceProvider': 'gateway', 'inferenceGatewayBaseUrl': 'http://127.0.0.1:4141', 'inferenceCredentialKind': 'static'}))
+        (self.library / '_meta.json').write_text(json.dumps({'appliedId': 'desktop-entry', 'entries': [{'id': 'desktop-entry', 'name': 'Default'}]}))
         self.config = self.user / '.codex/config.toml'
         self.settings = self.user / '.claude/settings.json'
         self.config.write_text('model = "gateway-model"\nmodel_provider = "copilot_gateway"\nmodel_catalog_json = "/gateway/catalog.json"\nweb_search = "disabled"\n[features]\nkeep = true\n[model_providers.copilot_gateway]\nbase_url = "http://127.0.0.1:4141"\n')
@@ -66,6 +70,7 @@ class StopGatewayTests(unittest.TestCase):
         self.assertEqual(self.auth.read_text(), '{"auth_mode":"chatgpt","tokens":{"fixture":true}}\n')
         self.assertFalse((self.state / 'native-routing.json').exists())
         self.assertFalse((self.state / 'claude-native-routing.json').exists())
+        self.assertFalse(self.library.exists())
 
     def test_stopped_server_still_restores_both_routes(self):
         result = self.stop()

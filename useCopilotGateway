@@ -12,6 +12,8 @@ done
 python3 "$gateway_dir/desktop-route.py" copilot
 node "$gateway_dir/claude-model-picker.mjs"
 node "$gateway_dir/claude-route.mjs" copilot
+node "$gateway_dir/claude-desktop-route.mjs" copilot
 if $restart_app; then
   "$gateway_dir/restartCodexApp"
+  "$gateway_dir/restartClaudeDesktopApp"
 fi

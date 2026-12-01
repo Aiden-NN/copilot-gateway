@@ -10,6 +10,8 @@ for arg in "$@"; do
 done
 python3 "$gateway_dir/desktop-route.py" native
 node "$gateway_dir/claude-route.mjs" native
+node "$gateway_dir/claude-desktop-route.mjs" native
 if $restart_app; then
   "$gateway_dir/restartCodexApp"
+  "$gateway_dir/restartClaudeDesktopApp"
 fi

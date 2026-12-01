@@ -2,6 +2,9 @@
   "name": "personal-copilot-gateway",
   "version": "1.0.0",
   "private": true,
+  "scripts": {
+    "postinstall": "node patch-tool-schema.mjs && node patch-image-size.mjs"
+  },
   "dependencies": {
     "@jeffreycao/copilot-api": "2.6.24"
   }

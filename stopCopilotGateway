@@ -15,6 +15,7 @@ trap 'exit 143' TERM
 local result=0
 python3 "$gateway_dir/desktop-route.py" native || result=1
 node "$gateway_dir/claude-route.mjs" native || result=1
+node "$gateway_dir/claude-desktop-route.mjs" native || result=1
 local -a gateway_pids=()
 local gateway_pid gateway_command
 for gateway_pid in ${(f)"$(pgrep -f "$gateway_main" || true)"}; do
@@ -47,7 +48,7 @@ if lsof -nP -iTCP:4141 -sTCP:LISTEN >/dev/null 2>&1; then
   result=1
 fi
 if [[ "$result" -eq 0 ]]; then
-  print "Native routing restored. Fully quit and reopen Codex, start a NEW chat, and restart Claude sessions or reload IDE windows."
+  print "Native routing restored. Fully quit and reopen Codex and Claude Desktop, start a NEW chat, and restart Claude sessions or reload IDE windows."
 else
   print -u2 "Shutdown or native routing restoration was incomplete. Resolve the errors above before using personal accounts."
 fi
